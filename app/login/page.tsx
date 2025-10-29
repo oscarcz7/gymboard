@@ -1,45 +1,63 @@
 "use client"
 
+import { signInWithEmailAndPassword, onAuthStateChanged } from "firebase/auth"
+import { auth } from "@/lib/firebase"
+
 import type React from "react"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Dumbbell } from "lucide-react"
 import { useRouter } from "next/navigation"
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 
 export default function LoginPage() {
   const router = useRouter()
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
-  const [userType, setUserType] = useState("gym-admin")
   const [isLoading, setIsLoading] = useState(false)
 
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setIsLoading(true)
-
-    // Simulate login - in production, this would call an API
-    setTimeout(() => {
-      localStorage.setItem(
-        "user",
-        JSON.stringify({
-          name: userType === "super-admin" ? "Platform Admin" : "Gym Admin",
-          email: email,
-          type: userType,
-        }),
-      )
-
-      // Redirect based on user type
-      if (userType === "super-admin") {
-        router.push("/super-admin")
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (u) => {
+      if (!u) return;
+      const token = await u.getIdTokenResult(true);
+      const role = (token.claims as any)?.role as string | undefined;
+      if (role === "super-admin" || role === "owner_platform" || role === "platform") {
+        router.replace("/super-admin");
       } else {
-        router.push("/dashboard")
+        router.replace("/dashboard");
       }
-    }, 1000)
+    });
+    return () => unsub();
+  }, [router]);
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsLoading(true);
+    console.log(email, password, auth);
+    try {
+      const cred = await signInWithEmailAndPassword(auth, email, password);
+      const token = await cred.user.getIdTokenResult(true);
+      const claims: any = token.claims || {};
+      const role = (claims.role as string) || "gym-admin"; 
+      localStorage.setItem("user", JSON.stringify({
+        uid: cred.user.uid,
+        email: cred.user.email,
+        role,
+      }));
+      if (role === "super-admin" || role === "owner_platform" || role === "platform") {
+        router.replace("/super-admin");
+      } else {
+        router.replace("/dashboard");
+      }
+    } catch (err: any) {
+      console.error(err);
+      alert(err?.message ?? "Login failed");
+    } finally {
+      setIsLoading(false);
+    }
   }
 
   return (
@@ -57,31 +75,13 @@ export default function LoginPage() {
           </div>
         </CardHeader>
         <CardContent>
-          <form onSubmit={handleLogin} className="space-y-4">
-            <div className="space-y-3">
-              <Label>Login As</Label>
-              <RadioGroup value={userType} onValueChange={setUserType}>
-                <div className="flex items-center space-x-2">
-                  <RadioGroupItem value="gym-admin" id="gym-admin" />
-                  <Label htmlFor="gym-admin" className="font-normal cursor-pointer">
-                    Gym Admin
-                  </Label>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <RadioGroupItem value="super-admin" id="super-admin" />
-                  <Label htmlFor="super-admin" className="font-normal cursor-pointer">
-                    Super Admin
-                  </Label>
-                </div>
-              </RadioGroup>
-            </div>
-
+          <form onSubmit={handleLogin} className="space-y-4">            
             <div className="space-y-2">
               <Label htmlFor="email">Email</Label>
               <Input
                 id="email"
                 type="email"
-                placeholder={userType === "super-admin" ? "admin@fithub.com" : "gym@fithub.com"}
+                placeholder="Enter your email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required

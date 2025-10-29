@@ -1,0 +1,32 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() { return request.auth != null; }
+    function isPlatformAdmin() {
+      return isSignedIn() && (
+        request.auth.token.platformRole == "super-admin" ||
+        request.auth.token.platformRole == "owner_platform" ||
+        request.auth.token.platformRole == "platform"
+      );
+    }
+    function membership(tenantId) {
+      return get(/databases/$(database)/documents/tenants/$(tenantId)/memberships/$(request.auth.uid));
+    }
+    function hasTenantRole(tenantId, roles) {
+      return isSignedIn()
+        && membership(tenantId).exists()
+        && (membership(tenantId).data.role in roles)
+        && (membership(tenantId).data.status == "active");
+    }
+    match /tenants/{tenantId}/{document=**} {
+      allow read: if hasTenantRole(tenantId, ["owner","admin","manager","staff","trainer"]) || isPlatformAdmin();
+      allow create, update, delete: if hasTenantRole(tenantId, ["owner","admin"]) || isPlatformAdmin();
+    }
+    match /tenants/{tenantId}/memberships/{uid} {
+      allow read: if (isSignedIn() && request.auth.uid == uid)
+                  || hasTenantRole(tenantId, ["owner","admin"])
+                  || isPlatformAdmin();
+      allow create, update, delete: if hasTenantRole(tenantId, ["owner","admin"]) || isPlatformAdmin();
+    }
+  }
+}

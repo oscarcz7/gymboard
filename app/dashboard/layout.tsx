@@ -1,6 +1,12 @@
-import type React from "react"
-import { DashboardLayout } from "@/components/dashboard-layout"
+"use client";
 
-export default function Layout({ children }: { children: React.ReactNode }) {
-  return <DashboardLayout>{children}</DashboardLayout>
+import type React from "react";
+import { DashboardLayout } from "@/components/dashboard-layout";
+
+export default function DashboardAreaLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return <DashboardLayout title="Gym Dashboard">{children}</DashboardLayout>;
 }
